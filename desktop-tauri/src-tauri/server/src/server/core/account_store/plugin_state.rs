@@ -87,7 +87,7 @@ impl AccountStore {
                 }
             })
                 .map(|(_, record)| record)
-                .filter(|record| record.provider() == provider && record.enabled() && record.has_credentials())
+                .filter(|record| record.provider() == provider && catalog_account_visible(provider, record.enabled(), record.has_credentials()))
                 .and_then(|record| {
                     record.get("pluginState")
                         .and_then(|state| state.get(key))
@@ -104,6 +104,17 @@ impl AccountStore {
         }
         Some(CatalogStateChanges { revision, data_version, replace, has_key_error, rows })
     }
+}
+
+/// 聚合模型目录时，这条账号算不算进来。
+///
+/// 通用口径是「启用且有凭证」：禁用账号的目录不参与聚合。Accio 两站例外 ——
+/// 它们的目录是 provider 级事实（账号之间不做模型权限门禁，见
+/// `plugin_host::wasm::catalog::enforces_permissions`）。若对它们也按开关过滤，
+/// 唯一拉过目录的账号被禁用后，其余从未成功拉过目录的启用账号会让这一家的
+/// 模型清单整片变空（账号页显示启用，模型页却一条都没有）。
+fn catalog_account_visible(provider: &str, enabled: bool, has_credentials: bool) -> bool {
+    has_credentials && (enabled || super::is_accio_family(provider))
 }
 
 #[cfg(test)]
@@ -190,5 +201,28 @@ mod cpu_cache_tests {
         let batch = store.catalog_state_changes("trae", KEY, None).unwrap();
         assert!(batch.has_key_error);
         assert_eq!(batch.rows, vec![(1, None)]);
+    }
+}
+
+#[cfg(test)]
+mod catalog_visibility_tests {
+    use super::catalog_account_visible;
+
+    #[test]
+    fn disabled_accio_accounts_stay_in_catalog() {
+        assert!(catalog_account_visible("accio-cn", false, true));
+        assert!(catalog_account_visible("accio", false, true));
+    }
+
+    #[test]
+    fn disabled_other_accounts_leave_catalog() {
+        assert!(!catalog_account_visible("zcode", false, true));
+        assert!(!catalog_account_visible("monkeycode", false, true));
+    }
+
+    #[test]
+    fn credentials_remain_required() {
+        assert!(!catalog_account_visible("accio-cn", true, false));
+        assert!(!catalog_account_visible("accio-cn", false, false));
     }
 }
