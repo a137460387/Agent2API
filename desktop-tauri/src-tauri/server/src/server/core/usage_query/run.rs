@@ -139,7 +139,18 @@ fn commit(store: &AccountStore, job: &Arc<jobs::Job>, mut row: Value) {
             );
             if record.enabled() {
                 let public = store.public_account(&record);
-                let hit = if public.get("limiterGroups").is_some() {
+                let hit = if record.provider() == "accio-cn" {
+                    // Accio 国内版：额度读数里没有 totalLeft / available，上面的阈值口径不适用。
+                    // 按运营口径只看「推荐积分」（quotaSources 里 id=referral 的池）——
+                    // 剩余 0 即视为这档额度耗尽、号不再可用，自动禁用。读不出 referral 读数
+                    // 时不猜、不命中（保持现状）。
+                    let referral_remaining = usage.get("quotaSources").and_then(Value::as_array).and_then(|sources| {
+                        sources.iter().find(|source| source.get("id").and_then(Value::as_str) == Some("referral"))
+                            .and_then(|source| source.get("remaining")).and_then(Value::as_f64)
+                            .filter(|remaining| remaining.is_finite())
+                    });
+                    referral_remaining.is_some_and(|remaining| remaining <= 0.0)
+                } else if public.get("limiterGroups").is_some() {
                     limiter::evaluate::disable_hit(&public, &limiter::sources::facts(), &limiter::counter::facts(), now)
                 } else {
                     usage_records::low_balance_disable_threshold(&public).zip(remaining)
@@ -159,6 +170,14 @@ fn commit(store: &AccountStore, job: &Arc<jobs::Job>, mut row: Value) {
                     balance_reconcile = crate::server::core::account_store::policy_cooldowns::BalanceCooldownReconcile::Unchanged;
                 }
             }
+        } else if record.provider() == "accio-cn" && record.enabled()
+            && outcome.error.as_deref().is_some_and(|error| !error.is_empty()) {
+            // Accio 国内版（accio-cn）：余额查询一旦失败（红字），运营口径视为号已废、
+            // 不再恢复，且不希望它继续占着队列。这里把**任何**失败（含网络 / 超时 /
+            // 续期失效等）一律自动禁用，开关保留但退出转发，需手动重新启用。
+            record.set("enabled", json!(false));
+            record.set_updated_at(logging::now_ms());
+            disabled = store.with_conn(&guard, |conn| sql::update_in_place(conn, &record)).is_ok();
         }
         let saved = usage_records::load(&job.id);
         row["at"] = json!(saved.last_attempt_at);
