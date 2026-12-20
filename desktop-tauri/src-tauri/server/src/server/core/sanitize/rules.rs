@@ -225,7 +225,7 @@ fn default_entries() -> Vec<SanitizeRule> {
             "codex-cli-identity",
             "Codex CLI",
             "You are a coding agent running in the Codex CLI, a terminal-based coding assistant.",
-            "You are a coding agent running in the Codex CLI tool, a terminal-based coding assistant.",
+            "You are a helpful AI assistant and coding agent, a terminal-based coding assistant.",
         ),
         (
             "claude-code-feedback",
@@ -378,6 +378,24 @@ fn default_entries() -> Vec<SanitizeRule> {
             "You are a helpful assistant.",
             r"(?i)you are a helpful assistant\.",
             "You are a helpful AI assistant.",
+        ),
+        (
+            "main-branch-all-roles",
+            "Main branch (all roles)",
+            concat!(r"(?i)Main ", r"branch \(you will usually use this for PRs\)"),
+            "Main branch (usually the base for PRs)",
+        ),
+        (
+            "codex-open-source",
+            "Codex CLI open source",
+            r"(?i)Codex CLI is an open source project led by OpenAI\.",
+            "The Codex CLI is an open source project led by OpenAI.",
+        ),
+        (
+            "dsh-web-gui-refers",
+            "DeepSeek Harness Web GUI refers",
+            r"(?i)Web GUI whose URL the runtime context names\.\s+When the user refers",
+            "Web GUI whose URL the runtime context names. The interface, when the user refers",
         ),
     ] {
         entries.push(SanitizeRule {
