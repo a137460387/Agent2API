@@ -47,6 +47,11 @@
 
 **README 语言落点：根 `README.md` 是英文**（GitHub 默认展示），简体中文在 `docs/README.zh-CN.md`，其余四份为 `docs/README.{zh-Hant,ja,ko,pt-BR}.md`。中文仍是文案源语言，改支持矩阵等内容时六份同步，别把中文写回根目录。
 
+## 自动注册 Accio 国内版（accio-cn）账号
+
+收到「注册 / 批量添加 Accio 国内版账号」的需求时，先读 **`docs/accio-cn-auto-register.md`**，脚本在 **`scripts/accio-cn/`**（主入口 `accio_batch.py`，单账号 `accio_login.py`）。
+注意：本套脚本往**已在运行的网关**（默认 `127.0.0.1:3065`）添加账号，不拉起新网关进程，与上方「冒烟测试隔离」规则不冲突；**不要**把 `.tmp-accio/smoke_add_*.py`（导入已有凭据）当注册脚本。批量前务必阅读该文档「六、重大已知坑」（尤其是积分查询 `accio_refresh_unconfirmed` 插件误报会导致网关自动禁用账号，以及 `--verify-wait 0` 的取舍）。
+
 ## 插件协议变更联动更新
 
 凡是对三类插件（**提供商插件（Agent / 网页）**、**定时任务插件**、**用量采集插件**）的协议、清单字段（`pack.json` / `wasm.json` / `@agent2api-task-plugin`）、宿主能力（`requires` / `origins` / `allowed_roots` / `ctx`）、SDK 契约、体积/资源上限或第三方分发收录规则（`#agent2api-plugin` / 自定义插件源 `schemaVersion`）做了调整，**必须同步更新以下四处，不得只改代码不改文档与 Skill**：
