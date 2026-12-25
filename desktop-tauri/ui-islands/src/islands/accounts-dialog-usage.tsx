@@ -34,7 +34,8 @@ import { t } from '../i18n'
 import { type AccountRecord } from './accounts-shared'
 import { UsageScheduleDialog } from './settings-usage-schedule'
 import {
-  usageQueryOf, normalizeUsageScheduleMode, USAGE_QUERY_MAX_SECONDS, USAGE_QUERY_MIN_SECONDS,
+  usageQueryOf, normalizeUsageScheduleMode, newAccountUsageQueryDefaults,
+  USAGE_QUERY_MAX_SECONDS, USAGE_QUERY_MIN_SECONDS,
   USAGE_QUERY_MAX_RETRIES, USAGE_QUERY_MAX_TIMEOUT, USAGE_QUERY_DEFAULT_TIMEOUT,
   type UsageQuerySettings, type UsageScheduleMode,
 } from '../../../ui-shared/usage-query-settings'
@@ -62,11 +63,23 @@ function splitInterval(seconds: number): { value: string; unit: IntervalUnit } {
   return { value: '10', unit: 'minutes' }
 }
 
-/** 账号现有配置 → 草稿（读侧缺省：开启、10 分钟 —— 见 accounts-domain） */
-export function usageDraftOf(account: AccountRecord | null | undefined): UsageDraft {
-  const { enabled, interval, retries, timeoutSeconds, scheduleMode } = usageQueryOf(account)
-  // 关着的时候间隔输入给个 10 分钟的落点值：重新拨开时不用面对空输入框
-  const intervalDraft = splitInterval(enabled ? interval : 0)
+/**
+ * 账号现有配置 → 草稿（读侧缺省：开启、10 分钟 —— 见 accounts-domain）。
+ *
+ * 新账号（`account` 为空）按提供商缺省口径预填：目前 Accio 国内版（`accio-cn`）
+ * 默认 24 小时严格固定间隔，其余提供商仍是 10 分钟、遵循全局调度。
+ * 已有账号一律按记录里的配置回显；关着的账号重新拨开时回落到提供商缺省间隔。
+ */
+export function usageDraftOf(
+  account: AccountRecord | null | undefined,
+  provider?: string | null,
+): UsageDraft {
+  const defaults = newAccountUsageQueryDefaults(provider)
+  const current = usageQueryOf(account)
+  const { enabled, retries, timeoutSeconds } = current
+  const interval = !account || !enabled ? defaults.interval : current.interval
+  const scheduleMode = account ? current.scheduleMode : defaults.scheduleMode ?? 'global'
+  const intervalDraft = splitInterval(interval)
   return {
     enabled,
     intervalInput: intervalDraft.value,

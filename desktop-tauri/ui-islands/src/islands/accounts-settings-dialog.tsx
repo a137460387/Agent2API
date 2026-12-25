@@ -89,7 +89,7 @@ export function AccountSettingsDialog({ id, onClose, initialAccount, routeContex
   const [noAuthDraft, setNoAuthDraft] = React.useState(account?.noAuth === true)
   // 「查询设置」段的草稿（自动查询间隔）：只在真的有余额概念的家渲染，草稿仍
   // 无条件初始化 —— 与 planChannel 同一形态，省一个条件分支
-  const [usageDraft, setUsageDraft] = React.useState<UsageDraft>(() => usageDraftOf(account))
+  const [usageDraft, setUsageDraft] = React.useState<UsageDraft>(() => usageDraftOf(account, account?.provider))
   // 「查询设置」段里**余额方案要的凭证**（只有登记了方案的自定义家才有字段）：
   // 草稿同样无条件初始化（没有方案时是一份空草稿，那一段也不渲染）
   const [balanceQueryDraft, setBalanceQueryDraft] = React.useState<Record<string, string>>(

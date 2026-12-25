@@ -548,6 +548,29 @@ pub const DEFAULT_QUERY_RETRIES: u64 = 3;
 pub const MAX_QUERY_RETRIES: u64 = 10;
 pub const DEFAULT_QUERY_TIMEOUT_SECONDS: u64 = 60;
 pub const MAX_QUERY_TIMEOUT_SECONDS: u64 = 180;
+
+/// Accio 国内版（`accio-cn`）新账号的默认余额自动查询口径：严格 24 小时一次。
+///
+/// 该家上游对余额查询较敏感，新账号默认直接写入显式 `usageQuery`（固定间隔），
+/// 不走全局 10 分钟缺省，也不会被「调用后快速补查 / 空闲降频 / 同出口错峰」改写节奏。
+pub const ACCIO_CN_NEW_ACCOUNT_QUERY_INTERVAL_SECONDS: i64 = MAX_QUERY_INTERVAL_SECONDS;
+
+/// 新添加账号随记录一起写入的缺省 `usageQuery`（按提供商区分）。
+///
+/// 返回 `None` 表示沿用历史缺省（账号上没有 `usageQuery` 时由 `query_interval_of` /
+/// `usage_query_public` 兜底成「开启、10 分钟、遵循全局调度」）。
+pub fn new_account_usage_query_default(provider: &str) -> Option<Value> {
+    if provider.trim() != "accio-cn" {
+        return None;
+    }
+    Some(serde_json::json!({
+        "enabled": true,
+        "interval": ACCIO_CN_NEW_ACCOUNT_QUERY_INTERVAL_SECONDS,
+        "retries": DEFAULT_QUERY_RETRIES,
+        "timeoutSeconds": DEFAULT_QUERY_TIMEOUT_SECONDS,
+        "scheduleMode": SCHEDULE_MODE_FIXED,
+    }))
+}
 pub const SCHEDULE_MODE_GLOBAL: &str = "global";
 pub const SCHEDULE_MODE_FIXED: &str = "fixed";
 

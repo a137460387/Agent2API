@@ -17,6 +17,31 @@ export const USAGE_QUERY_DEFAULT_TIMEOUT = 60
 export const USAGE_QUERY_MAX_TIMEOUT = 180
 export const DEFAULT_USAGE_SCHEDULE_MODE: UsageScheduleMode = 'global'
 
+/**
+ * 新账号按提供商区分的自动余额查询缺省口径。
+ *
+ * 目前只有 Accio 国内版（`accio-cn`）：上游对余额查询较敏感，新账号默认按
+ * 24 小时严格固定间隔自动查询，不沿用全局的 10 分钟缺省与动态调度节奏。
+ * 与后端 `usage_records::new_account_usage_query_default` 保持同一口径。
+ */
+export const NEW_ACCOUNT_USAGE_QUERY_OVERRIDES: Record<
+  string,
+  Pick<UsageQuerySettings, 'interval' | 'scheduleMode'>
+> = {
+  'accio-cn': { interval: USAGE_QUERY_MAX_SECONDS, scheduleMode: 'fixed' },
+}
+
+export function newAccountUsageQueryDefaults(provider?: string | null): UsageQuerySettings {
+  const override = provider ? NEW_ACCOUNT_USAGE_QUERY_OVERRIDES[provider.trim()] : undefined
+  return {
+    enabled: true,
+    interval: override?.interval ?? DEFAULT_USAGE_INTERVAL_SECONDS,
+    retries: DEFAULT_USAGE_RETRIES,
+    timeoutSeconds: USAGE_QUERY_DEFAULT_TIMEOUT,
+    scheduleMode: override?.scheduleMode ?? DEFAULT_USAGE_SCHEDULE_MODE,
+  }
+}
+
 export function normalizeUsageScheduleMode(value: unknown): UsageScheduleMode {
   return value === 'fixed' ? 'fixed' : 'global'
 }

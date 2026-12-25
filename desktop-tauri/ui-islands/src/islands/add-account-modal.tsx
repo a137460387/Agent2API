@@ -480,8 +480,8 @@ function AddAccountModal({
       if (!next && verifying && ['outside-press', 'focus-out'].includes(details.reason)) { details.cancel(); return }
       if (!next) backToPick()
     }}>
-      <AddAccountProxyProvider>
-        <AddAccountSettingsProvider contextKey={`${state.provider}:${state.providerHint}:${state.presetKey}`}>
+      <AddAccountProxyProvider provider={state.provider}>
+        <AddAccountSettingsProvider contextKey={`${state.provider}:${state.providerHint}:${state.presetKey}`} provider={state.provider}>
           <ModalErrorBoundary key={`${state.provider}:${state.providerHint}:${state.presetKey}`} onDismiss={backToPick}>
             <AddAccountFormContent
               state={state}

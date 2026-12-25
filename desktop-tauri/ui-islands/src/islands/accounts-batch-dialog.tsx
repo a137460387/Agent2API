@@ -138,7 +138,7 @@ export function BatchOperationsPanel({
 
   function copySettings(): void {
     if (!source) return
-    if (current === 'usageQuery') setUsageDraft(usageDraftOf(source))
+    if (current === 'usageQuery') setUsageDraft(usageDraftOf(source, source?.provider))
     else setLimiterDraft(limiterDraftOf(source))
     setResult('')
     toast(t('已复制到草稿，执行后才会应用到所选账号'))

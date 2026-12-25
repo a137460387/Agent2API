@@ -17,8 +17,30 @@ type AccountProxyDraftContext = { draft: ProxyDraft; change: (draft: ProxyDraft)
 const Context = React.createContext<AccountProxyContext | null>(null)
 const DraftContext = React.createContext<AccountProxyDraftContext | null>(null)
 
-export function AddAccountProxyProvider({ children }: { children: React.ReactNode }) {
-  const [draft, setDraft] = React.useState(() => draftOfProxy(undefined))
+/**
+ * 新账号的出网默认档：Accio 国内版（`accio-cn`）默认直连，其余提供商仍是系统代理。
+ * 与后端创建账号时的缺省口径（`account_store::plugin_accounts` 的新账号分支）一致。
+ */
+export function defaultProxyModeForProvider(provider?: string | null): 'system' | 'direct' {
+  return provider?.trim() === 'accio-cn' ? 'direct' : 'system'
+}
+
+/** 新账号的默认代理草稿（按提供商决定：`accio-cn` 为直连，其余为系统代理）。 */
+export function defaultProxyDraftForProvider(provider?: string | null): ProxyDraft {
+  const draft = draftOfProxy(undefined)
+  return defaultProxyModeForProvider(provider) === 'direct' ? { ...draft, mode: 'direct' } : draft
+}
+
+export function AddAccountProxyProvider({
+  provider,
+  children,
+}: {
+  provider?: string | null
+  children: React.ReactNode
+}) {
+  const [draft, setDraft] = React.useState(() => defaultProxyDraftForProvider(provider))
+  const providerRef = React.useRef(provider)
+  providerRef.current = provider
   const [busy, setBusy] = React.useState(false)
   const current = React.useRef(draft)
   const changed = React.useRef(false)
@@ -28,7 +50,7 @@ export function AddAccountProxyProvider({ children }: { children: React.ReactNod
     setDraft(next)
   }, [])
   const resetProxy = React.useCallback(() => {
-    const clean = draftOfProxy(undefined)
+    const clean = defaultProxyDraftForProvider(providerRef.current)
     current.current = clean
     changed.current = false
     setDraft(clean)
@@ -36,7 +58,7 @@ export function AddAccountProxyProvider({ children }: { children: React.ReactNod
   const read = React.useCallback(() => readProxyDraft(current.current), [])
   // 导入文件自带代理时，未改动选择器不覆盖文件中的配置。
   const importFields = React.useCallback(() => changed.current ? { proxy: read() } : {}, [read])
-  const dirty = draft.mode !== 'system'
+  const dirty = draft.mode !== defaultProxyModeForProvider(provider)
   const value = React.useMemo(
     () => ({ read, importFields, busy, setBusy, resetProxy, dirty }),
     [read, importFields, busy, resetProxy, dirty],

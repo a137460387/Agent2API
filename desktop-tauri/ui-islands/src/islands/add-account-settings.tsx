@@ -86,9 +86,12 @@ function readOptionalBalanceQuery(
 
 export function AddAccountSettingsProvider({
   contextKey,
+  provider,
   children,
 }: {
   contextKey: string
+  /** 当前正在添加的提供商 id：决定「查询设置」的新账号缺省口径（如 accio-cn 为 24 小时）。 */
+  provider: string
   children: React.ReactNode
 }) {
   const proxy = useAddAccountProxy()
@@ -99,12 +102,12 @@ export function AddAccountSettingsProvider({
   const [rpmDraft, setRpmDraft] = React.useState('0')
   const [rpmWaitDraft, setRpmWaitDraft] = React.useState(String(RPM_WAIT_DEFAULT))
   const [userAgent, setUserAgent] = React.useState('')
-  const [usageDraft, setUsageDraft] = React.useState<UsageDraft>(() => usageDraftOf(null))
+  const [usageDraft, setUsageDraft] = React.useState<UsageDraft>(() => usageDraftOf(null, provider))
   const [balanceValues, setBalanceValues] = React.useState<Record<string, string>>({})
   const [limiterDraft, setLimiterDraft] = React.useState<LimiterGroup[]>([])
   const [limiterDirty, setLimiterDirty] = React.useState(false)
 
-  const initialUsageRef = React.useRef<UsageDraft>(usageDraftOf(null))
+  const initialUsageRef = React.useRef<UsageDraft>(usageDraftOf(null, provider))
   const prevKeyRef = React.useRef(contextKey)
 
   const resetAll = React.useCallback(() => {
@@ -115,14 +118,14 @@ export function AddAccountSettingsProvider({
     setRpmDraft('0')
     setRpmWaitDraft(String(RPM_WAIT_DEFAULT))
     setUserAgent('')
-    const freshUsage = usageDraftOf(null)
+    const freshUsage = usageDraftOf(null, provider)
     initialUsageRef.current = freshUsage
     setUsageDraft(freshUsage)
     setBalanceValues({})
     setLimiterDraft([])
     setLimiterDirty(false)
     proxy.resetProxy()
-  }, [proxy])
+  }, [proxy, provider])
 
   // 切换提供商时重置账号级附加配置与侧栏页签，避免把上一家的参数带入新表单。
   React.useEffect(() => {

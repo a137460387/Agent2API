@@ -695,6 +695,18 @@ impl AccountStore {
                     record.set_enabled(false);
                 }
                 record.set("addedAt", Value::from(logging::now_ms()));
+                // 按提供商区分的新账号默认查询设置（目前仅 Accio 国内版：24 小时固定间隔）。
+                // 只在新建时写入；用户随后显式保存的 `usageQuery` 走普通 patch，不会被覆盖。
+                if let Some(defaults) =
+                    crate::server::core::usage_records::new_account_usage_query_default(provider)
+                {
+                    record.set("usageQuery", defaults);
+                }
+                // Accio 国内版新账号默认直连（不跟随系统代理）：只在本次创建没有显式指定代理时
+                // 写入；显式选择的系统代理/自定义代理（proxy 参数存在）一律以用户选择为准。
+                if provider.trim() == "accio-cn" && proxy.is_none() {
+                    record.set_proxy(serde_json::json!({ "source": "direct" }));
+                }
                 let used = crate::server::core::account_store::sql::priorities_all(&tx)?;
                 let priority = super::priority::next_free_priority(&used);
                 if used.contains(&priority) { return Err(rusqlite::Error::InvalidQuery); }
@@ -837,6 +849,101 @@ mod new_accounts_disabled_tests {
                     )
                     .expect("老账号重新写入应成功");
                 assert_eq!(updated_old.get("enabled").and_then(|v| v.as_bool()), Some(true));
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod new_account_usage_query_tests {
+    use serde_json::json;
+
+    use crate::server::config;
+    use crate::server::core::account_store::AccountStore;
+
+    #[test]
+    fn accio_cn_new_account_defaults_to_24h_fixed_balance_query() {
+        crate::test_support::isolated(
+            concat!(
+                module_path!(),
+                "::accio_cn_new_account_defaults_to_24h_fixed_balance_query"
+            ),
+            || {
+                let (db, _temp_db) =
+                    crate::server::db::test_temp::TempDb::open("accio-cn-usage-default");
+                config::init(Some(db.clone()));
+                let store = AccountStore::with_db(Some(db));
+
+                let created = store
+                    .plugin_upsert_account(
+                        "accio-cn-1",
+                        "accio-cn",
+                        "国内版账号",
+                        &json!({ "token": "t1", "userId": "u-accio-cn-1" }),
+                        &json!({ "name": "国内版账号", "userId": "u-accio-cn-1" }),
+                        false,
+                    )
+                    .expect("新建 Accio 国内版账号应成功");
+                let usage = &created["usageQuery"];
+                assert_eq!(usage["enabled"], json!(true));
+                assert_eq!(usage["interval"], json!(86_400));
+                assert_eq!(usage["scheduleMode"], json!("fixed"));
+                assert_eq!(usage["retries"], json!(3));
+                assert_eq!(usage["timeoutSeconds"], json!(60));
+                // 还没保存过代理配置的账号：默认直连。
+                assert_eq!(created["proxy"]["source"], json!("direct"));
+
+                // 国际版（`accio`）不套用这条特例，仍是历史缺省（10 分钟、全局调度）。
+                let intl = store
+                    .plugin_upsert_account(
+                        "accio-1",
+                        "accio",
+                        "国际版账号",
+                        &json!({ "token": "t2" }),
+                        &json!({ "name": "国际版账号" }),
+                        false,
+                    )
+                    .expect("新建 Accio 国际版账号应成功");
+                assert_eq!(intl["usageQuery"]["interval"], json!(600));
+                assert_eq!(intl["usageQuery"]["scheduleMode"], json!("global"));
+                // 国际版不套用直连默认：未配置代理时为 null（系统代理）。
+                assert_eq!(intl["proxy"], serde_json::Value::Null);
+
+                // 用户随后显式改过的间隔与代理不会在重新登录/更新时被默认值覆盖。
+                let created_id = created["id"].as_str().expect("新账号应有主键").to_string();
+                store
+                    .update_account(
+                        &created_id,
+                        &json!({ "proxy": { "source": "system" }, "usageQuery": { "enabled": true, "interval": 1800, "retries": 3, "timeoutSeconds": 60, "scheduleMode": "fixed" } }),
+                    )
+                    .expect("保存账号设置应成功");
+                let updated = store
+                    .plugin_upsert_account(
+                        "accio-cn-1",
+                        "accio-cn",
+                        "国内版账号",
+                        &json!({ "token": "t1-refreshed", "userId": "u-accio-cn-1" }),
+                        &json!({ "name": "国内版账号", "userId": "u-accio-cn-1" }),
+                        false,
+                    )
+                    .expect("重新写入已有账号应成功");
+                assert_eq!(updated["usageQuery"]["interval"], json!(1800));
+                assert_eq!(updated["proxy"], serde_json::Value::Null);
+
+                // 新建时显式传了代理配置（如自定义代理）：以显式选择为准，不写默认直连。
+                let (explicit, _) = store
+                    .plugin_upsert_account_with_source_and_proxy(
+                        "accio-cn-explicit",
+                        "accio-cn",
+                        "指定代理账号",
+                        &json!({ "token": "t3" }),
+                        &json!({}),
+                        false,
+                        "plugin",
+                        Some(&json!({ "source": "custom", "protocol": "http", "host": "127.0.0.1", "port": 7890 })),
+                    )
+                    .expect("新建显式代理账号应成功");
+                assert_eq!(explicit["proxy"]["source"], json!("custom"));
             },
         );
     }
